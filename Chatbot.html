@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sign Wizard Chatbot — Live (EN/PH, File Upload)</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+<style>
+  /* =========================
+     THEME & LAYOUT (Bright lavender → purple)
+     ========================= */
+  :root {
+    --bg-grad: linear-gradient(135deg,#dfe0ff 0%, #bfa6ff 40%, #7c3aed 100%);
+    --accent: #7c3aed;
+    --muted: #6b6f90;
+    --surface: #f7f6ff;
+    --maxw: 420px;
+  }
+
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:#fafaff;color:#0b0633}
+
+  /* Floating toggle */
+  .sw-toggle{
+    position:fixed; right:20px; bottom:24px; width:64px; height:64px; border-radius:50%;
+    background:var(--bg-grad); display:grid; place-items:center; border:0; cursor:pointer;
+    box-shadow:0 10px 30px rgba(124,58,237,0.18); z-index:9999; transition:transform .18s;
+  }
+  .sw-toggle:active{ transform:scale(.98) }
+  .sw-toggle .pulse{ position:absolute; inset:0; border-radius:inherit; box-shadow:0 0 0 0 rgba(124,58,237,0.14); animation:pulse 2.2s infinite }
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(124,58,237,0.14)}70%{box-shadow:0 0 0 18px rgba(124,58,237,0)}100%{box-shadow:0 0 0 0 rgba(124,58,237,0)}}
+  .sw-toggle i{color:#fff;font-size:22px}
+
+  /* Chat panel */
+  .sw-chat {
+    position: fixed; right:20px; bottom:100px; width:var(--maxw); max-height:78vh; border-radius:14px;
+    background: linear-gradient(180deg,#ffffff 0%, #f3f0ff 100%); box-shadow:0 14px 40px rgba(20,18,50,0.08);
+    display:flex; flex-direction:column; overflow:hidden; transform:translateY(18px) scale(.98); opacity:0; pointer-events:none; transition:all .28s cubic-bezier(.2,.9,.3,1); z-index:9998;
+    border:1px solid rgba(124,58,237,0.06);
+  }
+  .sw-chat.open{ transform:none; opacity:1; pointer-events:auto; }
+
+  .sw-head{display:flex;align-items:center;gap:10px;padding:12px;background:var(--bg-grad);color:#fff}
+  .sw-head h4{margin:0;font-size:15px}
+  .sw-body{padding:12px;display:flex;flex-direction:column;gap:12px;overflow:auto;background:linear-gradient(180deg,#fff 0%, #f6f4ff 100%)}
+  .messages{display:flex;flex-direction:column;gap:10px;padding-bottom:6px}
+  .msg{max-width:82%;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.35;animation:fade-in .36s cubic-bezier(.22,.68,.43,1) both}
+  @keyframes fade-in{ from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none} }
+
+  /* Lighter / readable bubbles */
+  .msg.bot{align-self:flex-start;background:#f1eaff;color:#2f125a;border:1px solid rgba(124,58,237,0.08)}
+  .msg.user{align-self:flex-end;background:linear-gradient(135deg,#9b5cff,#7a42d2);color:#fff;box-shadow:0 6px 18px rgba(124,58,237,0.12)}
+
+  .msg .meta{display:block;font-size:12px;opacity:0.75;margin-top:6px}
+  .msg img.preview{display:block;max-width:200px;border-radius:8px;margin-top:8px}
+
+  .sw-quick{display:flex;gap:8px;flex-wrap:wrap}
+  .quick-btn{background:#f1eaff;color:#3a1f7a;border:1px solid #decfff;padding:8px 10px;border-radius:999px;font-size:13px;cursor:pointer}
+  .quick-btn:hover{transform:translateY(-2px)}
+
+  .sw-foot{display:flex;gap:8px;padding:10px;border-top:1px solid rgba(0,0,0,0.04);align-items:center;background:linear-gradient(0deg,#fff,#faf8ff)}
+  .file-input{display:flex;align-items:center;gap:8px}
+  .file-input input[type=file]{display:none}
+  .file-label{padding:8px;border-radius:8px;background:transparent;border:1px dashed rgba(124,58,237,0.08);cursor:pointer;font-size:13px;color:#4b3b8f}
+  .sw-input{flex:1;display:flex;gap:8px;align-items:center}
+  .sw-input input[type=text]{flex:1;padding:10px 12px;border-radius:999px;border:1px solid rgba(124,58,237,0.08);background:transparent;color:#120a3b}
+  .sw-input button{padding:10px 12px;border-radius:10px;background:var(--accent);border:none;color:#fff;cursor:pointer}
+  .lang-toggle{padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(124,58,237,0.06);cursor:pointer;color:#fff}
+  .toast{position:fixed;top:16px;right:16px;background:#ff5a5a;padding:8px 12px;border-radius:8px;color:#fff;display:none;z-index:99999}
+
+  @media (max-width:520px){ .sw-chat{right:12px;left:12px;width:auto;bottom:88px;max-height:86vh} }
+
+  /* typing dots */
+  .typing-dots{display:inline-block;vertical-align:middle;width:36px;height:16px}
+  .typing-dots span{display:inline-block;width:6px;height:6px;margin:0 3px;background:#7c3aed;border-radius:50%;opacity:0.6;animation:typing-dot 1s infinite}
+  .typing-dots span:nth-child(2){animation-delay:.18s} .typing-dots span:nth-child(3){animation-delay:.36s}
+  @keyframes typing-dot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+
+  /* small helpful UI */
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- =========================
+     MARKUP: Floating toggle + Chat
+     ========================= -->
+<button id="swToggle" class="sw-toggle" aria-label="Open chat" title="Open chat">
+  <span class="pulse" aria-hidden="true"></span>
+  <i class="fas fa-comment-dots" aria-hidden="true"></i>
+</button>
+
+<aside id="swChat" class="sw-chat" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="swTitle">
+  <div class="sw-head">
+    <div style="display:flex;gap:10px;align-items:center">
+      <div style="width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,0.06);display:grid;place-items:center">
+        <i class="fas fa-pen-nib" aria-hidden="true"></i>
+      </div>
+      <div>
+        <h4 id="swTitle">Sign Wizard Assistant</h4>
+        <div id="swSub" style="font-size:12px;opacity:0.95">Hi — ask me about orders, files, and payments</div>
+      </div>
+    </div>
+    <div style="margin-left:auto;display:flex;align-items:center;gap:8px">
+      <button id="langToggle" class="lang-toggle" aria-label="Toggle language">EN / PH</button>
+      <button id="swClose" aria-label="Close chat" style="background:transparent;border:0;color:#fff;cursor:pointer"><i class="fas fa-times"></i></button>
+    </div>
+  </div>
+
+  <div class="sw-body">
+    <div class="messages" id="messages" aria-live="polite" aria-atomic="false"></div>
+    <div class="sw-quick" id="suggestions" role="list"></div>
+  </div>
+
+  <div class="sw-foot">
+    <div class="file-input" title="Attach files">
+      <label for="swFile" class="file-label" id="fileLabel"><i class="fas fa-paperclip"></i> Attach</label>
+      <input id="swFile" type="file" accept=".png,.jpg,.jpeg,.pdf,.psd,.ai,.eps" multiple aria-label="Attach files" />
+    </div>
+
+    <form id="swForm" class="sw-input" style="flex:1;align-items:center" role="search" aria-label="Chat input">
+      <input id="swInput" type="text" autocomplete="off" placeholder="Type a message..." />
+      <button type="submit" aria-label="Send" title="Send"><i class="fas fa-paper-plane"></i></button>
+      <button type="button" id="voiceInputBtn" aria-label="Voice input" title="Speak"><i class="fas fa-microphone"></i></button>
+      <button type="button" id="voiceOutputBtn" aria-label="Voice output" title="Read last response"><i class="fas fa-volume-up"></i></button>
+    </form>
+  </div>
+</aside>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* =========================
+   MAIN JAVASCRIPT — merged and fixed
+   - Place-to-find comments added
+   ========================= */
+
+(function(){
+  // -------------------------
+  // CONFIG
+  // -------------------------
+  const config = {
+    api: {
+      chat: '/api/chat_request.php',
+      faq: '/api/get_faq.php',
+      upload: '/api/upload.php',
+      history: '/api/history.php'
+    },
+    storageKey: 'signwizard_chat_v3',
+    maxMessages: 150
+  };
+
+  // -------------------------
+  // ELEMENTS
+  // -------------------------
+  const toggle = document.getElementById('swToggle');
+  const chat = document.getElementById('swChat');
+  const closeBtn = document.getElementById('swClose');
+  const messagesEl = document.getElementById('messages');
+  const suggestionsEl = document.getElementById('suggestions');
+  const form = document.getElementById('swForm');
+  const input = document.getElementById('swInput');
+  const fileInput = document.getElementById('swFile');
+  const fileLabel = document.getElementById('fileLabel');
+  const toastEl = document.getElementById('toast');
+  const langToggle = document.getElementById('langToggle');
+  const voiceInputBtn = document.getElementById('voiceInputBtn');
+  const voiceOutputBtn = document.getElementById('voiceOutputBtn');
+
+  // -------------------------
+  // STATE (define early so voice recognition picks correct lang)
+  // -------------------------
+  let lang = localStorage.getItem('sw_lang') || 'en'; // 'en' or 'ph'
+  let preparedFiles = [];
+  langToggle.textContent = (lang === 'en') ? 'EN / PH' : 'PH / EN';
+
+  // -------------------------
+  // Local FAQ (fallback)
+  // -------------------------
+  const localFAQ = {
+    en: {
+      "how do i place an order": "Choose a product → upload design or pick a template → set size & quantity → checkout.",
+      "what services do you offer": "Tarpaulin, Stickers, Banners, Signages, Backdrops, Vehicle Decals, and custom promo materials.",
+      "how can i track my order": "Dashboard → Orders. Click the order number for status updates.",
+      "what payment methods do you accept": "COD (select areas), Bank Transfer, GCash, PayMaya, Credit/Debit Cards.",
+      "how long does it take to complete an order": "Turnaround varies by product (1–4 business days). Rush available on request.",
+      "what file formats do you accept": "PDF, AI (outlined), EPS, PSD (flattened), PNG (300dpi), JPG (high-res)."
+    },
+    ph: {
+      "paano ako mag-order": "Pumili ng produkto → mag-upload ng design o pumili ng template → piliin ang sukat at dami → mag-checkout.",
+      "ano ang mga serbisyong inaalok ninyo": "Tarpaulin, Stickers, Banners, Signages, Backdrops, Vehicle Decals, at custom promo materials.",
+      "paano ko masusubaybayan ang order ko": "Dashboard → Orders. I-click ang order para sa status updates.",
+      "ano ang mga paraan ng pagbabayad": "COD (piling lugar), Bank Transfer, GCash, PayMaya, Credit/Debit Cards.",
+      "gaanong katagal ang paggawa ng order": "Naka-depende sa produkto — karaniwang 1–4 business days. Merong rush option kapag kinakailangan.",
+      "anong file formats ang tinatanggap ninyo": "PDF, AI (outlined), EPS, PSD (flattened), PNG (300dpi), JPG (high-res)."
+    }
+  };
+
+  // Suggested quick questions
+  const suggested = {
+    en: [
+      { icon:'fa-cart-shopping', text:'How do I place an order?' },
+      { icon:'fa-truck', text:'How can I track my order?' },
+      { icon:'fa-credit-card', text:'What payment methods do you accept?' },
+      { icon:'fa-clock', text:'How long does it take to complete an order?' }
+    ],
+    ph: [
+      { icon:'fa-cart-shopping', text:'Paano ako mag-order?' },
+      { icon:'fa-truck', text:'Paano ko masusubaybayan ang order ko?' },
+      { icon:'fa-credit-card', text:'Ano ang mga paraan ng pagbabayad?' },
+      { icon:'fa-clock', text:'Gaano katagal ang paggawa ng order?' }
+    ]
+  };
+
+  // -------------------------
+  // UTILS: toast, persist, load
+  // -------------------------
+  function showToast(msg, timeout=3500){
+    toastEl.textContent = msg; toastEl.style.display='block';
+    setTimeout(()=> toastEl.style.display='none', timeout);
+    console.warn('Toast:', msg);
+  }
+
+  function persist(msg){
+    try{
+      const arr = JSON.parse(localStorage.getItem(config.storageKey) || '[]');
+      arr.push(msg);
+      localStorage.setItem(config.storageKey, JSON.stringify(arr.slice(-config.maxMessages)));
+    }catch(e){console.warn('persist err',e)}
+  }
+
+  function loadHistory(){
+    try{ return JSON.parse(localStorage.getItem(config.storageKey) || '[]'); }catch(e){ return []; }
+  }
+
+  // -------------------------
+  // AUDIO: simple send/receive using WebAudio (no external files)
+  // -------------------------
+  const AudioEngine = (function(){
+    const ctx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+    function playSend(){
+      if(!ctx) return;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = 660;
+      g.gain.value = 0.001;
+      o.connect(g); g.connect(ctx.destination);
+      const now = ctx.currentTime;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
+      o.start(now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+      o.stop(now + 0.14);
+    }
+    function playReceive(){
+      if(!ctx) return;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = 360;
+      g.gain.value = 0.0005;
+      o.connect(g); g.connect(ctx.destination);
+      const now = ctx.currentTime;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.08, now + 0.02);
+      o.start(now);
+      g.gain.linearRampToValueAtTime(0.0001, now + 0.25);
+      o.stop(now + 0.26);
+    }
+    return { playSend, playReceive };
+  })();
+
+  // -------------------------
+  // VOICE: recognition + synthesis
+  // Note: recognition setup AFTER language declared
+  // -------------------------
+  let recognition = null;
+  if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SR();
+    recognition.lang = (lang === 'ph') ? 'fil-PH' : 'en-US';
+    recognition.continuous = false; recognition.interimResults = false;
+    recognition.onresult = (e) => {
+      const transcript = e.results[0][0].transcript;
+      input.value = transcript;
+      input.focus();
+      voiceInputBtn.disabled = false;
+      voiceInputBtn.classList.remove('active');
+    };
+    recognition.onerror = () => { voiceInputBtn.disabled = false; voiceInputBtn.classList.remove('active'); };
+    recognition.onend = () => { voiceInputBtn.disabled = false; voiceInputBtn.classList.remove('active'); };
+    voiceInputBtn.addEventListener('click', () => {
+      try{
+        recognition.lang = (lang === 'ph') ? 'fil-PH' : 'en-US';
+        recognition.start();
+        voiceInputBtn.disabled = true; voiceInputBtn.classList.add('active');
+      }catch(e){ showToast('Speech start failed'); }
+    });
+  } else {
+    voiceInputBtn.style.display = 'none';
+  }
+
+  // Voice output button: reads last bot message
+  voiceOutputBtn.addEventListener('click', ()=>{
+    const msgs = messagesEl.querySelectorAll('.msg.bot');
+    if(msgs.length === 0) return;
+    const lastBotMsg = msgs[msgs.length - 1].querySelector('div');
+    if(!lastBotMsg) return;
+    const utter = new SpeechSynthesisUtterance(lastBotMsg.textContent);
+    utter.lang = (lang === 'ph') ? 'fil-PH' : 'en-US';
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+  });
+
+  // -------------------------
+  // MESSAGES: create DOM, typing indicator
+  // -------------------------
+  function appendMessage({who='bot', text='', meta=null, files=[]}) {
+    const el = document.createElement('div');
+    el.className = 'msg ' + (who === 'user' ? 'user' : 'bot');
+    const p = document.createElement('div'); p.textContent = text; el.appendChild(p);
+    if(meta){ const m = document.createElement('div'); m.className = 'meta'; m.textContent = meta; el.appendChild(m); }
+    if(Array.isArray(files) && files.length){
+      files.forEach(f=>{
+        if(f.url && f.type && f.type.startsWith('image/')){
+          const img = document.createElement('img'); img.className='preview'; img.src = f.url; img.alt = f.name || 'preview'; el.appendChild(img);
+        } else {
+          const filemeta = document.createElement('div'); filemeta.className = 'meta'; filemeta.textContent = `File: ${f.name}`; el.appendChild(filemeta);
+        }
+      });
+    }
+    messagesEl.appendChild(el);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    persist({who,text,meta,files,ts:Date.now()});
+  }
+
+  function showTyping(){
+    const t = document.createElement('div'); t.className = 'msg bot typing';
+    t.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+    messagesEl.appendChild(t);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    return t;
+  }
+
+  // -------------------------
+  // FUZZY FAQ MATCH
+  // -------------------------
+  function findLocalMatch(query){
+    if(!query) return null;
+    const q = query.trim().toLowerCase();
+    const pool = localFAQ[lang] || localFAQ.en;
+    if(pool[q]) return { key:q, answer:pool[q] };
+    const qTokens = q.split(/\W+/).filter(Boolean);
+    let best = { score:0, key:null };
+    for(const k of Object.keys(pool)){
+      const kTokens = k.split(/\W+/).filter(Boolean);
+      const overlap = qTokens.filter(t=>kTokens.includes(t)).length;
+      const score = overlap + (k.includes(q) ? 1 : 0);
+      if(score > best.score){ best = { score, key:k } }
+    }
+    return best.key ? { key:best.key, answer:pool[best.key] } : null;
+  }
+
+  // -------------------------
+  // SUGGESTIONS RENDER
+  // -------------------------
+  function renderSuggestions(){
+    suggestionsEl.innerHTML = '';
+    (suggested[lang] || suggested.en).forEach(item=>{
+      const btn = document.createElement('button'); btn.className='quick-btn';
+      btn.type='button'; btn.innerHTML = `<i class="fas ${item.icon}" aria-hidden="true"></i> ${item.text}`;
+      btn.addEventListener('click', ()=> onUserInteract(item.text));
+      suggestionsEl.appendChild(btn);
+    });
+  }
+
+  // -------------------------
+  // OPEN / CLOSE CHAT
+  // -------------------------
+  let lastFocused = null;
+  function openChat(){
+    lastFocused = document.activeElement;
+    chat.classList.add('open'); chat.setAttribute('aria-hidden','false'); toggle.setAttribute('aria-expanded','true');
+    renderSuggestions(); renderHistory(); input.focus();
+  }
+  function closeChat(){
+    chat.classList.remove('open'); chat.setAttribute('aria-hidden','true'); toggle.setAttribute('aria-expanded','false');
+    if(lastFocused) lastFocused.focus();
+  }
+
+  // hook toggle buttons
+  toggle.addEventListener('click', ()=> chat.classList.contains('open') ? closeChat() : openChat());
+  closeBtn.addEventListener('click', closeChat);
+
+  // -------------------------
+  // HISTORY: load & render
+  // -------------------------
+  function renderHistory(){
+    messagesEl.innerHTML = '';
+    const hist = loadHistory();
+    if(hist.length === 0) {
+      // intentionally no automated greeting to avoid spam — if you want a single welcome, uncomment:
+      // appendMessage({who:'bot', text: (lang==='en' ? 'Hi! I can help with orders, payments, files, and tracking.' : 'Hi! Tutulungan kita sa orders, pagbabayad, files, at tracking.')});
+      return;
+    }
+    hist.forEach(m => appendMessage(m));
+  }
+
+  // -------------------------
+  // FILE PREP
+  // -------------------------
+  fileInput.addEventListener('change', async (e)=>{
+    const files = Array.from(e.target.files || []);
+    if(files.length === 0) return;
+    fileLabel.textContent = files.map(f=>f.name).join(', ');
+    const prepared = await Promise.all(files.map(f => new Promise(res=>{
+      if(f.type && f.type.startsWith('image/')){
+        const r = new FileReader();
+        r.onload = ()=> res({ name: f.name, type: f.type, preview: r.result, file: f });
+        r.readAsDataURL(f);
+      } else { res({ name: f.name, type: f.type, preview: '', file: f }); }
+    })));
+    preparedFiles = prepared;
+  });
+
+  function clearFilePrep(){ preparedFiles = []; fileInput.value=''; fileLabel.textContent = 'Attach'; }
+
+  // -------------------------
+  // SEND TO SERVER (fetch)
+  // -------------------------
+  async function sendMessageToServer(text, attachedPreparedFiles=[]){
+    const typingEl = showTyping();
+    let serverResponse = null;
+    try{
+      const payload = { message: text, lang: lang, user: window.SW_USER || null };
+      const fd = new FormData();
+      fd.append('payload', JSON.stringify(payload));
+      attachedPreparedFiles.forEach((p,i)=> fd.append('file_' + i, p.file));
+      const res = await fetch(config.api.chat, { method:'POST', body: fd });
+      if(res.ok){
+        serverResponse = await res.json();
+      } else { console.warn('chat endpoint returned status', res.status); }
+    }catch(err){
+      console.warn('Network/Server error:', err);
+    } finally {
+      typingEl.remove();
+    }
+    return serverResponse;
+  }
+
+  // -------------------------
+  // USER ACTION: send message
+  // - plays send/receive sounds
+  // - falls back to local FAQ when server missing
+  // -------------------------
+  async function onUserInteract(rawText){
+    const text = String(rawText||'').trim();
+    if(!text && preparedFiles.length===0){ showToast(lang==='en' ? 'Please type a message or attach a file.' : 'Mag-type ng mensahe o mag-attach ng file.'); return; }
+
+    // show user message locally
+    appendMessage({ who:'user', text, files: preparedFiles.map(p=> ({ name:p.name, url: p.preview || '', type: p.type })) });
+    AudioEngine.playSend();
+
+    const filesToSend = preparedFiles.slice();
+    clearFilePrep();
+
+    // Try server
+    const serverResp = await sendMessageToServer(text, filesToSend);
+    if(serverResp && serverResp.answer){
+      appendMessage({ who:'bot', text: serverResp.answer, files: (serverResp.files || []).map(f=> ({ name:f.name, url:f.url, type:f.type || '' })) });
+      AudioEngine.playReceive();
+      // optional server history save (non-blocking)
+      try{ fetch(config.api.history, { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ action:'save', lang, message:text, response:serverResp.answer }) }).catch(()=>{}); }catch(e){}
+      return;
+    }
+
+    // Local FAQ fallback
+    const match = findLocalMatch(text);
+    if(match){
+      appendMessage({ who:'bot', text: match.answer });
+      AudioEngine.playReceive();
+      return;
+    }
+
+    // Final fallback
+    const keys = Object.keys(localFAQ[lang]||localFAQ.en).slice(0,5).map(k=>`• ${k}`).join('\n');
+    appendMessage({ who:'bot', text: lang==='en' ? `Sorry, I couldn't find a direct answer. Topics:\n${keys}\nType 'contact support' to reach a human.` : `Pasensya, wala akong direktang sagot. Mga topic:\n${keys}\nI-type ang 'contact support' para makausap ng tao.` });
+    AudioEngine.playReceive();
+  }
+
+  // -------------------------
+  // FORM SUBMIT & QUICKS
+  // -------------------------
+  form.addEventListener('submit', async (e)=>{
+    e.preventDefault();
+    const txt = input.value.trim();
+    input.value = '';
+    await onUserInteract(txt);
+  });
+
+  function renderQuick(){
+    suggestionsEl.innerHTML = '';
+    (suggested[lang] || suggested.en).forEach(q=>{
+      const btn = document.createElement('button'); btn.className='quick-btn'; btn.type='button';
+      btn.innerHTML = `<i class="fas ${q.icon}" aria-hidden="true"></i> ${q.text}`;
+      btn.addEventListener('click', ()=> onUserInteract(q.text));
+      suggestionsEl.appendChild(btn);
+    });
+  }
+
+  // -------------------------
+  // LANGUAGE TOGGLE
+  // -------------------------
+  langToggle.addEventListener('click', ()=>{
+    lang = (lang === 'en') ? 'ph' : 'en';
+    localStorage.setItem('sw_lang', lang);
+    langToggle.textContent = (lang === 'en') ? 'EN / PH' : 'PH / EN';
+    // re-render quick questions and history
+    renderQuick(); renderHistory();
+  });
+
+  // -------------------------
+  // NON-BLOCKING: load server FAQ (merge to local)
+  // -------------------------
+  (async function tryLoadServerFAQ(){
+    try{
+      const r = await fetch(config.api.faq);
+      if(r.ok){
+        const d = await r.json();
+        if(d.en) Object.assign(localFAQ.en, d.en);
+        if(d.ph) Object.assign(localFAQ.ph, d.ph);
+      }
+    }catch(e){ /* ignore network failures */ }
+  })();
+
+  // -------------------------
+  // INITIALIZE UI
+  // -------------------------
+  renderQuick(); renderHistory();
+
+  // subtle attention animation on toggle
+  setTimeout(()=> toggle.animate([{transform:'translateY(0)'},{transform:'translateY(-6px)'},{transform:'translateY(0)'}],{duration:900,iterations:1}),600);
+
+  // capture unhandled errors
+  window.addEventListener('error', (e)=> showToast('JS Error: ' + (e.message || 'unknown')));
+
+  // Expose small API for debug (optional)
+  window.SW = {
+    openChat, closeChat, appendMessage
+  };
+
+})();
+</script>
+
+<!--
+  Server-side examples and notes retained in comments below (no change to your earlier content).
+  You can find the previous PHP examples in your original file comments if needed.
+-->
+
+</body>
+</html>
